@@ -10,6 +10,7 @@
         "amphp/byte-stream": "^2",
         "amphp/file": "^3",
         "amphp/http-server": "^3",
+        "amphp/http-server-form-parser": "^2",
         "amphp/process": "^2",
         "amphp/socket": "^2",
         "psr/log": "^3"

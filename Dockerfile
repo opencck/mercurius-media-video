@@ -10,7 +10,7 @@ COPY bin ./bin
 
 FROM php:8.2-cli-bookworm
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+    && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core \
     && docker-php-ext-install pcntl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10040 --home /app media \

@@ -10,6 +10,9 @@ use Amp\ByteStream\ReadableStream;
 use Amp\Cancellation;
 use Amp\CancelledException;
 use Amp\Future;
+use Mercurius\MediaVideo\Edit\EditPlan;
+use Mercurius\MediaVideo\Edit\Graph;
+use Mercurius\MediaVideo\Edit\Recipe;
 
 use function Amp\ByteStream\buffer;
 use function Amp\File\createDirectoryRecursively;
@@ -33,6 +36,7 @@ final class Ffmpeg implements Transcoder {
         private readonly string $ffprobe = 'ffprobe',
         private readonly float $timeout = 120.0,
         private readonly ?string $tmp = null,
+        private readonly string $font = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
     ) {}
 
     public function frames(string $video, int $count): VideoParts {
@@ -72,6 +76,76 @@ final class Ffmpeg implements Transcoder {
             $this->run([$this->ffmpeg, '-nostdin', '-v', 'error', '-threads', '2', '-y', '-protocol_whitelist', 'file', '-i', $dir . '/input', '-vn', '-ac', '1', '-ar', '16000', '-c:a', $codec, '-f', $container, $dir . '/output']);
             return read($dir . '/output');
         });
+    }
+
+    public function probe(string $file): array {
+        $out = $this->run([$this->ffprobe, '-v', 'error', '-protocol_whitelist', 'file',
+            '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate', '-of', 'json', $file]);
+        /** @var mixed $data */
+        $data = json_decode($out, true);
+        if (!is_array($data)) {
+            throw new MediaException('ffprobe did not read the file');
+        }
+        $size = @filesize($file);
+        $info = ['seconds' => 0.0, 'width' => 0, 'height' => 0, 'fps' => 0.0, 'video' => null, 'audio' => null, 'bytes' => $size === false ? 0 : $size];
+        /** @var mixed $format */
+        $format = $data['format'] ?? null;
+        /** @var mixed $duration */
+        $duration = is_array($format) ? ($format['duration'] ?? null) : null;
+        $info['seconds'] = is_numeric($duration) ? max(0.0, (float) $duration) : 0.0;
+        /** @var mixed $streams */
+        $streams = $data['streams'] ?? null;
+        /** @var mixed $stream */
+        foreach (is_array($streams) ? $streams : [] as $stream) {
+            if (!is_array($stream)) {
+                continue;
+            }
+            $type = self::field($stream, 'codec_type');
+            $codec = self::field($stream, 'codec_name') ?? 'unknown';
+            if ($type === 'video' && $info['video'] === null) {
+                $info['video'] = $codec;
+                $info['width'] = (int) self::field($stream, 'width');
+                $info['height'] = (int) self::field($stream, 'height');
+                $rate = explode('/', self::field($stream, 'avg_frame_rate') ?? '');
+                $info['fps'] = count($rate) === 2 && (float) $rate[1] > 0 ? round((float) $rate[0] / (float) $rate[1], 3) : 0.0;
+            } elseif ($type === 'audio' && $info['audio'] === null) {
+                $info['audio'] = $codec;
+            }
+        }
+        return $info;
+    }
+
+    /**
+     * A scalar of ffprobe's JSON as text; null when there is none.
+     *
+     * @param array<array-key, mixed> $object
+     */
+    private static function field(array $object, string $key): ?string {
+        /** @var mixed $value */
+        $value = $object[$key] ?? null;
+        return is_string($value) || is_int($value) || is_float($value) ? (string) $value : null;
+    }
+
+    public function edit(Recipe $recipe, string $dir, int $files): EditPlan {
+        $inputs = [];
+        for ($k = 0; $k < $files; $k++) {
+            try {
+                $info = $this->probe("$dir/in$k");
+            } catch (MediaException) {
+                // a subtitles file or something ffprobe does not read: no picture, no sound
+                $info = ['seconds' => 0.0, 'width' => 0, 'height' => 0, 'video' => null, 'audio' => null];
+            }
+            $inputs[] = ['seconds' => $info['seconds'], 'width' => $info['width'], 'height' => $info['height'], 'video' => $info['video'] !== null, 'audio' => $info['audio'] !== null];
+        }
+        $plan = (new Graph($this->font))->build($recipe, $inputs, $dir);
+        foreach ($plan->files as $path => $content) {
+            write($path, $content);
+        }
+        $this->run([$this->ffmpeg, ...$plan->args]);
+        if (!exists("$dir/out.mp4")) {
+            throw new MediaException('ffmpeg made no file');
+        }
+        return $plan;
     }
 
     /** The length of the media in seconds; 1 when ffprobe cannot tell. */

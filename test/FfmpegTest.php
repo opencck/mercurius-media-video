@@ -6,6 +6,8 @@ namespace Mercurius\MediaVideo\Test;
 
 use Amp\PHPUnit\AsyncTestCase;
 use Amp\Process\Process;
+use Mercurius\MediaVideo\Edit\Recipe;
+use Mercurius\MediaVideo\Edit\RecipeException;
 use Mercurius\MediaVideo\Ffmpeg;
 use Mercurius\MediaVideo\MediaException;
 
@@ -66,6 +68,55 @@ final class FfmpegTest extends AsyncTestCase {
         (new Ffmpeg())->audio('x', 'exe');
     }
 
+    public function testProbeNamesTheStreams(): void {
+        $dir = self::folder();
+        file_put_contents("$dir/in0", self::clip());
+        $info = (new Ffmpeg())->probe("$dir/in0");
+        self::assertSame([320, 240, 'h264'], [$info['width'], $info['height'], $info['video']]);
+        self::assertNotNull($info['audio']);
+        self::assertEqualsWithDelta(2.0, $info['seconds'], 0.2);
+        self::assertEqualsWithDelta(10.0, $info['fps'], 0.01);
+    }
+
+    /** Everything of an edit at once: clips of other sizes, speed, a transition, colour, music, a text with Cyrillic, cues. */
+    public function testEditMakesOneVideoOfEverything(): void {
+        $dir = self::folder();
+        file_put_contents("$dir/in0", self::clip());
+        file_put_contents("$dir/in1", self::clip('640x360', false));
+        $music = sys_get_temp_dir() . '/media-video-music-' . bin2hex(random_bytes(4)) . '.m4a';
+        self::assertSame(0, Process::start(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=1', $music])->join());
+        rename($music, "$dir/in2");
+        $recipe = Recipe::parse([
+            'clips' => [['file' => 0, 'speed' => 2], ['file' => 1, 'start' => 0.5, 'color' => ['saturation' => 1.5]], ['file' => 0, 'end' => 1, 'mute' => true]],
+            'transition' => ['type' => 'fade', 'seconds' => 0.25],
+            'size' => ['width' => 360, 'height' => 640],
+            'audio' => [['file' => 2, 'volume' => 0.3, 'loop' => true, 'fade_out' => 0.5]],
+            'texts' => [['text' => "Агент Смит: 100% 'готово'", 'end' => 1, 'position' => 'top', 'size' => 24, 'box' => true]],
+            'subtitles' => ['cues' => [['start' => 0.2, 'end' => 1.5, 'text' => 'Привет']], 'size' => 20],
+        ], 3);
+
+        $plan = (new Ffmpeg())->edit($recipe, $dir, 3);
+
+        // 1 + 1.5 + 1 − 2 × 0.25
+        self::assertEqualsWithDelta(3.0, $plan->seconds, 0.01);
+        $info = (new Ffmpeg())->probe("$dir/out.mp4");
+        self::assertSame([360, 640, 'h264', 'aac'], [$info['width'], $info['height'], $info['video'], $info['audio']]);
+        self::assertEqualsWithDelta(3.0, $info['seconds'], 0.15);
+    }
+
+    public function testEditOfAFileWithoutVideoIsARecipeError(): void {
+        $dir = self::folder();
+        file_put_contents("$dir/in0", 'not a video at all');
+        $this->expectException(RecipeException::class);
+        (new Ffmpeg())->edit(Recipe::parse(['clips' => [['file' => 0]]], 1), $dir, 1);
+    }
+
+    private static function folder(): string {
+        $dir = sys_get_temp_dir() . '/media-video-test-' . bin2hex(random_bytes(4));
+        mkdir($dir, 0700);
+        return $dir;
+    }
+
     private static function hasFfmpeg(): bool {
         try {
             return Process::start(['ffmpeg', '-version'])->join() === 0;
@@ -75,10 +126,10 @@ final class FfmpegTest extends AsyncTestCase {
     }
 
     /** A two-second test clip with a tone, made by ffmpeg itself. */
-    private static function clip(): string {
+    private static function clip(string $size = '320x240', bool $sound = true): string {
         $file = sys_get_temp_dir() . '/media-video-clip-' . bin2hex(random_bytes(4)) . '.mp4';
-        $process = Process::start(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=duration=2:size=320x240:rate=10',
-            '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-pix_fmt', 'yuv420p', '-shortest', $file]);
+        $process = Process::start(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', "testsrc=duration=2:size=$size:rate=10",
+            ...($sound ? ['-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-shortest'] : []), '-pix_fmt', 'yuv420p', $file]);
         self::assertSame(0, $process->join());
         $bytes = (string) file_get_contents($file);
         unlink($file);
