@@ -96,15 +96,16 @@
 - Тело больше предела отклоняется до чтения целиком: `MEDIA_VIDEO_MAX_MB`, по умолчанию 25, допустимо 1–2000; у
   `edit` это сумма всех файлов.
 - Временные файлы — в `/tmp` (tmpfs размером `MEDIA_VIDEO_TMP_MB`, по умолчанию 256); монтажу нужно место под входы
-  и итог.
+  и итог. tmpfs считается в память контейнера: `MEDIA_VIDEO_MEMORY` больше `MEDIA_VIDEO_TMP_MB` примерно на 700 МБ.
 - ffmpeg и ffprobe запускаются списком аргументов, без оболочки, с `-threads 2` и `-protocol_whitelist file`:
   плейлист внутри файла не уведёт ffmpeg в сеть.
 - Каждый запуск ffmpeg ограничен `MEDIA_VIDEO_TIMEOUT` (по умолчанию 120 с, допустимо 10–1800); по истечении процесс
   убивается.
 - Временная папка запроса создаётся с правами `0700`.
 - Сервер принимает до 64 соединений; `memory_limit` PHP — 512 МБ.
-- Образ: пользователь `media` (uid 10040). Compose: сеть `internal`, `read_only`, `tmpfs /tmp` 256 МБ,
-  `mem_limit: 1g`, `pids_limit: 128`, `no-new-privileges`. Порт наружу не публикуется.
+- Образ: пользователь `media` (uid 10040), шрифт DejaVu (`fonts-dejavu-core`) для надписей и субтитров. Compose: сеть
+  `internal`, `read_only`, `tmpfs /tmp` (`MEDIA_VIDEO_TMP_MB`, 256 МБ), `mem_limit` (`MEDIA_VIDEO_MEMORY`, 1g),
+  `pids_limit: 128`, `no-new-privileges`. Порт наружу не публикуется.
 
 ## Решения
 
