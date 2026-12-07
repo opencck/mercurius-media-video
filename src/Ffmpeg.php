@@ -229,8 +229,26 @@ final class Ffmpeg implements Transcoder {
             throw new MediaException(sprintf('ffmpeg took longer than %d s', (int) $this->timeout));
         }
         if ($code !== 0) {
-            throw new MediaException(mb_substr(trim($err) ?: 'ffmpeg failed', 0, 300));
+            throw new MediaException(self::failure($code, $err));
         }
         return $out;
+    }
+
+    /**
+     * Why ffmpeg failed, in words a caller can act on: a process killed with nothing said (SIGKILL, exit 137) is the
+     * memory limit of the container — the kernel kills ffmpeg when an edit holds too many frames at once.
+     *
+     * spec: services/media-video/BRIEF.md#безопасность-и-пределы
+     *
+     * @internal
+     */
+    public static function failure(int $code, string $stderr): string {
+        $said = trim($stderr);
+        if ($said !== '') {
+            return mb_substr($said, 0, 300);
+        }
+        return $code === 137 || $code === -9 || $code === 9
+            ? 'ffmpeg ran out of memory and was killed: fewer clips at once, a smaller frame, or more memory for the module (MEDIA_VIDEO_MEMORY)'
+            : sprintf('ffmpeg failed with exit code %d', $code);
     }
 }
