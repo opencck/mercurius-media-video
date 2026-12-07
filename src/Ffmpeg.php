@@ -137,7 +137,22 @@ final class Ffmpeg implements Transcoder {
             }
             $inputs[] = ['seconds' => $info['seconds'], 'width' => $info['width'], 'height' => $info['height'], 'video' => $info['video'] !== null, 'audio' => $info['audio'] !== null];
         }
-        $plan = (new Graph($this->font))->build($recipe, $inputs, $dir);
+        $ass = [];
+        $subtitles = $recipe->subtitles;
+        if ($subtitles !== null) {
+            if ($subtitles['file'] !== null && self::isAss("$dir/in{$subtitles['file']}")) {
+                $ass[] = $subtitles['file'];
+            }
+            if ($subtitles['fonts'] !== [] && !is_dir("$dir/fonts") && !@mkdir("$dir/fonts", 0700)) {
+                throw new MediaException('no folder for the fonts');
+            }
+            foreach ($subtitles['fonts'] as $font) {
+                if (!@rename("$dir/in$font", "$dir/fonts/in$font")) {
+                    throw new MediaException('a font file was not put in place');
+                }
+            }
+        }
+        $plan = (new Graph($this->font))->build($recipe, $inputs, $dir, $ass);
         foreach ($plan->files as $path => $content) {
             write($path, $content);
         }
@@ -146,6 +161,12 @@ final class Ffmpeg implements Transcoder {
             throw new MediaException('ffmpeg made no file');
         }
         return $plan;
+    }
+
+    /** A file of ASS (or SSA) by its first section, a byte order mark allowed. */
+    private static function isAss(string $file): bool {
+        $head = @file_get_contents($file, false, null, 0, 256);
+        return is_string($head) && stripos(ltrim($head, "\xEF\xBB\xBF \t\r\n"), '[Script Info]') === 0;
     }
 
     /** The length of the media in seconds; 1 when ffprobe cannot tell. */

@@ -15,6 +15,7 @@ final class GraphTest extends TestCase {
     private const VIDEO = ['seconds' => 5.0, 'width' => 720, 'height' => 1280, 'video' => true, 'audio' => true];
     private const SILENT = ['seconds' => 5.0, 'width' => 720, 'height' => 1280, 'video' => true, 'audio' => false];
     private const MUSIC = ['seconds' => 60.0, 'width' => 0, 'height' => 0, 'video' => false, 'audio' => true];
+    private const FONT = ['seconds' => 0.0, 'width' => 0, 'height' => 0, 'video' => false, 'audio' => false];
 
     /**
      * @param array<string, mixed> $data
@@ -100,6 +101,33 @@ final class GraphTest extends TestCase {
 
         self::assertSame("1\n00:00:00,000 --> 00:00:01,500\nПривет\n\n2\n00:01:02,000 --> 00:01:03,000\nПока\n", $plan->files[self::DIR . '/subs.srt']);
         self::assertStringContainsString("subtitles=filename=/tmp/work/subs.srt:force_style='FontName=DejaVu Sans,FontSize=7", $graph);
+    }
+
+    /**
+     * spec: services/media-video/BRIEF.md#монтаж — a look of subtitles of cues: a font, bold, an outline of its colour
+     * and width, a shadow
+     */
+    public function testCuesTakeAFontAnOutlineAndAShadow(): void {
+        $graph = self::graphOf(self::plan(['clips' => [['file' => 0]], 'size' => ['width' => 1080, 'height' => 1920], 'subtitles' => [
+            'cues' => [['start' => 0, 'end' => 1, 'text' => 'Hi']], 'font' => 'Baloo 2', 'fonts' => [1], 'bold' => true,
+            'color' => 'yellow', 'border' => 5, 'border_color' => '#3A2A20', 'shadow' => 2,
+        ]], [self::VIDEO, self::FONT]));
+
+        self::assertStringContainsString("subtitles=filename=/tmp/work/subs.srt:fontsdir=/tmp/work/fonts:force_style='FontName=Baloo 2,", $graph);
+        self::assertStringContainsString(',Bold=-1,', $graph);
+        self::assertStringContainsString('PrimaryColour=&H0000FFFF,OutlineColour=&H00202A3A,BorderStyle=1,Outline=5,Shadow=2', $graph);
+    }
+
+    /** spec: services/media-video/BRIEF.md#монтаж — a file of ASS keeps its own styles: nothing is forced over them */
+    public function testAnAssFileKeepsItsOwnLook(): void {
+        $plan = (new Graph('/fonts/DejaVuSans-Bold.ttf'))->build(
+            Recipe::parse(['clips' => [['file' => 0]], 'subtitles' => ['file' => 1, 'fonts' => [2], 'color' => 'red']], 3),
+            [self::VIDEO, self::FONT, self::FONT], self::DIR, [1],
+        );
+        $graph = self::graphOf($plan);
+
+        self::assertStringContainsString('subtitles=filename=/tmp/work/in1:fontsdir=/tmp/work/fonts', $graph);
+        self::assertStringNotContainsString('force_style', $graph);
     }
 
     public function testUpscaleCropAndStretch(): void {

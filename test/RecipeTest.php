@@ -75,6 +75,9 @@ final class RecipeTest extends TestCase {
         yield 'crf out of bounds' => [['clips' => [['file' => 0]], 'output' => ['crf' => 2]], 'crf'];
         yield 'loop of a piece' => [['clips' => [['file' => 0]], 'audio' => [['file' => 0, 'loop' => true, 'end' => 5]]], 'loop'];
         yield 'subtitles with nothing' => [['clips' => [['file' => 0]], 'subtitles' => ['size' => 40]], 'subtitles'];
+        yield 'a font name that breaks the style' => [['clips' => [['file' => 0]], 'subtitles' => ['cues' => [['start' => 0, 'end' => 1, 'text' => 'a']], 'font' => "Arial',fontsdir=/etc"]], 'font'];
+        yield 'a font file not sent' => [['clips' => [['file' => 0]], 'subtitles' => ['cues' => [['start' => 0, 'end' => 1, 'text' => 'a']], 'fonts' => [4]]], 'fonts'];
+        yield 'a clip as a font' => [['clips' => [['file' => 0]], 'subtitles' => ['cues' => [['start' => 0, 'end' => 1, 'text' => 'a']], 'fonts' => [0]]], 'fonts'];
     }
 
     /**

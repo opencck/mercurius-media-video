@@ -104,6 +104,36 @@ final class FfmpegTest extends AsyncTestCase {
         self::assertEqualsWithDelta(3.0, $info['seconds'], 0.15);
     }
 
+    /**
+     * spec: services/media-video/BRIEF.md#монтаж — an ASS file is drawn by its own style with a font of the request:
+     * the font file goes to its own folder, the inputs are not read as fonts
+     */
+    public function testAnAssFileIsDrawnWithItsOwnStyleAndTheFontOfTheRequest(): void {
+        $dir = self::folder();
+        // a black clip: any yellow on it is the subtitles
+        self::assertSame(0, Process::start(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:size=320x240:duration=2:rate=10', '-pix_fmt', 'yuv420p', '-f', 'mp4', "$dir/in0"])->join());
+        file_put_contents("$dir/in1", "[Script Info]\nScriptType: v4.00+\nPlayResX: 320\nPlayResY: 240\n\n[V4+ Styles]\n"
+            . "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+            . "Style: Kids,DejaVu Sans,40,&H0000FFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,4,0,5,10,10,10,1\n\n[Events]\n"
+            . "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.00,0:00:02.00,Kids,,0,0,0,,HELLO\n");
+        copy('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', "$dir/in2");
+
+        $plan = (new Ffmpeg())->edit(Recipe::parse(['clips' => [['file' => 0]], 'subtitles' => ['file' => 1, 'fonts' => [2]]], 3), $dir, 3);
+
+        self::assertNotContains('force_style', $plan->args);
+        self::assertStringNotContainsString('force_style', implode(' ', $plan->args));
+        self::assertFileExists("$dir/fonts/in2");
+        $frame = "$dir/frame.ppm";
+        self::assertSame(0, Process::start(['ffmpeg', '-v', 'error', '-y', '-ss', '1', '-i', "$dir/out.mp4", '-frames:v', '1', '-vf', 'crop=240:80:40:80', '-f', 'rawvideo', '-pix_fmt', 'rgb24', $frame])->join());
+        $pixels = (string) file_get_contents($frame);
+        // the middle of the frame holds the yellow letters of the ASS style: much red and green, little blue
+        $yellow = 0;
+        for ($i = 0; $i + 2 < strlen($pixels); $i += 3) {
+            $yellow += ord($pixels[$i]) > 150 && ord($pixels[$i + 1]) > 150 && ord($pixels[$i + 2]) < 110 ? 1 : 0;
+        }
+        self::assertGreaterThan(0, $yellow, 'the yellow of the ASS style is drawn');
+    }
+
     public function testEditOfAFileWithoutVideoIsARecipeError(): void {
         $dir = self::folder();
         file_put_contents("$dir/in0", 'not a video at all');

@@ -23,7 +23,7 @@ The recipe of `/edit` describes the result, not ffmpeg filters: clips with cuts 
 pitch of the sound stays), mute and colour (`brightness`, `contrast`, `saturation`, `gamma`); one of 18 transitions or a
 plain join; the frame (`size` up to 3840×2160, `fit`: `pad`, `crop`, `stretch`; scaling with lanczos, so 1920×1080 from
 a smaller clip works too) and `fps`; the volume of the clips; up to 8 sound tracks with a start, loop and fades; up to 50
-texts (DejaVu Sans, Cyrillic included); subtitles from an SRT/ASS file or from cues. Every clip is brought to one frame,
+texts (DejaVu Sans, Cyrillic included); subtitles from an SRT/ASS file (its own styles kept) or from cues with a font, outline and shadow; fonts can be sent with the request. Every clip is brought to one frame,
 rate, pixel format and 48 kHz stereo. A result is at most 600 s. The full description is in [BRIEF.md](BRIEF.md#монтаж).
 
 ```sh

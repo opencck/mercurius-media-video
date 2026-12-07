@@ -21,9 +21,10 @@ final class Graph {
 
     /**
      * @param list<array{seconds: float, width: int, height: int, video: bool, audio: bool}> $inputs by file number
+     * @param list<int> $ass the files that are ASS: their styles are their own, nothing is forced over them
      * @throws RecipeException a clip or a track that does not fit its file, a result longer than 600 s
      */
-    public function build(Recipe $recipe, array $inputs, string $dir): EditPlan {
+    public function build(Recipe $recipe, array $inputs, string $dir, array $ass = []): EditPlan {
         $args = ['-nostdin', '-v', 'error', '-y', '-filter_complex_threads', '2'];
         $index = [];
         $next = 0;
@@ -92,7 +93,12 @@ final class Graph {
             if ($subtitles['file'] === null) {
                 $files[$path] = self::srt($subtitles['cues']);
             }
-            $after[] = sprintf("subtitles=filename=%s:force_style='%s'", $path, self::style($subtitles, $height));
+            // spec: services/media-video/BRIEF.md#монтаж — fonts of the request lie in their own folder: libass reads
+            //       every file of fontsdir whole, the inputs are not there
+            $fontsdir = $subtitles['fonts'] === [] ? '' : ":fontsdir=$dir/fonts";
+            $after[] = $subtitles['file'] !== null && in_array($subtitles['file'], $ass, true)
+                ? sprintf('subtitles=filename=%s%s', $path, $fontsdir)
+                : sprintf("subtitles=filename=%s%s:force_style='%s'", $path, $fontsdir, self::style($subtitles, $height));
         }
         foreach ($recipe->texts as $t => $text) {
             $path = "$dir/text$t.txt";
@@ -277,20 +283,25 @@ final class Graph {
     /**
      * The look of subtitles for libass: the size is given in pixels of the result, libass counts in a 288-line frame.
      *
-     * @param array{file: ?int, cues: list<array{start: float, end: float, text: string}>, size: int, color: string, position: string} $subtitles
+     * @param array{file: ?int, cues: list<array{start: float, end: float, text: string}>, size: int, color: string, position: string, font: string, fonts: list<int>, bold: bool, border: int, border_color: string, shadow: int} $subtitles
      */
     private static function style(array $subtitles, int $height): string {
-        $bgr = substr($subtitles['color'], 5, 2) . substr($subtitles['color'], 3, 2) . substr($subtitles['color'], 1, 2);
         $alignment = ['bottom' => 2, 'center' => 5, 'top' => 8][$subtitles['position']] ?? 2;
         return implode(',', [
-            'FontName=DejaVu Sans',
+            'FontName=' . $subtitles['font'],
             'FontSize=' . max(1, (int) round($subtitles['size'] * 288 / $height)),
-            "PrimaryColour=&H00$bgr",
-            'OutlineColour=&H00000000',
-            'BorderStyle=1', 'Outline=2', 'Shadow=0',
+            'Bold=' . ($subtitles['bold'] ? '-1' : '0'),
+            'PrimaryColour=&H00' . self::bgr($subtitles['color']),
+            'OutlineColour=&H00' . self::bgr($subtitles['border_color']),
+            'BorderStyle=1', 'Outline=' . $subtitles['border'], 'Shadow=' . $subtitles['shadow'],
             "Alignment=$alignment",
             'MarginV=14',
         ]);
+    }
+
+    /** #RRGGBB as libass takes it: BBGGRR. */
+    private static function bgr(string $color): string {
+        return substr($color, 5, 2) . substr($color, 3, 2) . substr($color, 1, 2);
     }
 
     /** @param list<array{start: float, end: float, text: string}> $cues */

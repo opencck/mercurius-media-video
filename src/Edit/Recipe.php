@@ -15,7 +15,7 @@ namespace Mercurius\MediaVideo\Edit;
  * @psalm-type Track = array{file: int, volume: float, at: float, start: float, end: ?float, loop: bool, fade_in: float, fade_out: float}
  * @psalm-type Text = array{text: string, start: float, end: ?float, position: string, size: int, color: string, border: int, border_color: string, box: bool}
  * @psalm-type Cue = array{start: float, end: float, text: string}
- * @psalm-type Subtitles = array{file: ?int, cues: list<Cue>, size: int, color: string, position: string}
+ * @psalm-type Subtitles = array{file: ?int, cues: list<Cue>, size: int, color: string, position: string, font: string, fonts: list<int>, bold: bool, border: int, border_color: string, shadow: int}
  */
 final class Recipe {
     public const TRANSITIONS = ['fade', 'fadeblack', 'fadewhite', 'dissolve', 'wipeleft', 'wiperight', 'wipeup', 'wipedown', 'slideleft', 'slideright', 'slideup', 'slidedown', 'circleopen', 'circleclose', 'radial', 'smoothleft', 'smoothright', 'zoomin'];
@@ -32,6 +32,8 @@ final class Recipe {
     public const MAX_CUES = 500;
     public const MAX_TEXT = 500;
     public const MAX_SIDE = 3840;
+    public const MAX_FONTS = 4;
+    public const DEFAULT_FONT = 'DejaVu Sans';
     public const MAX_PIXELS = 3840 * 2160;
 
     /**
@@ -97,6 +99,14 @@ final class Recipe {
         }
         $output = ($data['output'] ?? null) === null ? [] : self::object($data['output'], 'output');
         self::only($output, ['crf'], 'output');
+        $subtitles = ($data['subtitles'] ?? null) === null ? null : self::subtitles($data['subtitles'], $files);
+        if ($subtitles !== null) {
+            // a font file is only a font: a clip, a track or the subtitles themselves would be read whole by libass
+            $used = [...array_column($clips, 'file'), ...array_column($audio, 'file'), ...($subtitles['file'] === null ? [] : [$subtitles['file']])];
+            if (array_intersect($subtitles['fonts'], $used) !== []) {
+                throw new RecipeException('subtitles.fonts: a font file is not a clip, a track or the subtitles');
+            }
+        }
         return new self(
             $clips,
             $transition,
@@ -106,7 +116,7 @@ final class Recipe {
             self::number($data, 'clip_volume', 0, 4, 1, 'clip_volume'),
             $audio,
             $texts,
-            ($data['subtitles'] ?? null) === null ? null : self::subtitles($data['subtitles'], $files),
+            $subtitles,
             (int) self::number($output, 'crf', 14, 40, 20, 'output.crf', true),
         );
     }
@@ -181,7 +191,7 @@ final class Recipe {
     /** @return Subtitles */
     private static function subtitles(mixed $value, int $files): array {
         $s = self::object($value, 'subtitles');
-        self::only($s, ['file', 'cues', 'size', 'color', 'position'], 'subtitles');
+        self::only($s, ['file', 'cues', 'size', 'color', 'position', 'font', 'fonts', 'bold', 'border', 'border_color', 'shadow'], 'subtitles');
         $cues = [];
         /** @var mixed $cue */
         foreach (self::list($s, 'cues', 0, self::MAX_CUES) as $i => $cue) {
@@ -204,7 +214,48 @@ final class Recipe {
             'size' => (int) self::number($s, 'size', 8, 300, 48, 'subtitles.size', true),
             'color' => self::colour($s, 'color', 'white', 'subtitles.color'),
             'position' => self::choice($s, 'position', self::SUBTITLE_POSITIONS, 'bottom', 'subtitles.position'),
+            'font' => self::font($s),
+            'fonts' => self::fonts($s, $files),
+            'bold' => self::flag($s, 'bold', 'subtitles.bold'),
+            'border' => (int) self::number($s, 'border', 0, 20, 2, 'subtitles.border', true),
+            'border_color' => self::colour($s, 'border_color', 'black', 'subtitles.border_color'),
+            'shadow' => (int) self::number($s, 'shadow', 0, 10, 0, 'subtitles.shadow', true),
         ];
+    }
+
+    /**
+     * The family of the font of subtitles: letters, digits, spaces, '-' and '_' only — it goes inside force_style.
+     *
+     * @param array<array-key, mixed> $s
+     */
+    private static function font(array $s): string {
+        /** @var mixed $font */
+        $font = $s['font'] ?? null;
+        if ($font === null) {
+            return self::DEFAULT_FONT;
+        }
+        if (!is_string($font) || preg_match('/^[\p{L}\p{N} _-]{1,64}$/u', $font) !== 1) {
+            throw new RecipeException('subtitles.font is the family of a font: letters, digits, spaces, - and _, up to 64');
+        }
+        return $font;
+    }
+
+    /**
+     * Files of fonts (TTF, OTF) for libass, by their numbers.
+     *
+     * @param array<array-key, mixed> $s
+     * @return list<int>
+     */
+    private static function fonts(array $s, int $files): array {
+        $fonts = [];
+        /** @var mixed $font */
+        foreach (self::list($s, 'fonts', 0, self::MAX_FONTS) as $font) {
+            if (!is_int($font) || $font < 0 || $font >= min($files, self::MAX_FILES)) {
+                throw new RecipeException(sprintf('subtitles.fonts holds numbers of sent files, 0 to %d', max(0, min($files, self::MAX_FILES) - 1)));
+            }
+            $fonts[] = $font;
+        }
+        return array_values(array_unique($fonts));
     }
 
     /** @return Color */

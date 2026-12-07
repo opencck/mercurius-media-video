@@ -59,7 +59,8 @@
   "audio": [{"file": 2, "volume": 0.3, "at": 0, "start": 0, "end": null, "loop": true, "fade_in": 0.5, "fade_out": 1.5}],
   "texts": [{"text": "Agent Smith", "start": 0, "end": 3, "position": "top", "size": 72, "color": "white",
              "border": 3, "border_color": "black", "box": false}],
-  "subtitles": {"file": 3, "cues": [{"start": 0, "end": 2, "text": "…"}], "size": 48, "color": "white", "position": "bottom"},
+  "subtitles": {"file": 3, "cues": [{"start": 0, "end": 2, "text": "…"}], "size": 48, "color": "white", "position": "bottom",
+                "font": "Baloo 2", "fonts": [4], "bold": true, "border": 5, "border_color": "#3A2A20", "shadow": 2},
   "output": {"crf": 20}
 }
 ```
@@ -84,7 +85,14 @@
   `top`, `center`, `bottom`, `top-left`, `top-right`, `bottom-left`, `bottom-right`; `size` 8–300; цвета — имя из
   списка или `#RRGGBB`; `border` 0–20; `box` — подложка.
 - **Субтитры** (`subtitles`): файл SRT или ASS запроса (`file`) или реплики `cues` (до 500, текст до 500 знаков —
-  сервис сам пишет SRT); стиль — `size`, `color`, `position` (`bottom`, `top`, `center`); фильтр `subtitles` (libass).
+  сервис сам пишет SRT); фильтр `subtitles` (libass). У реплик и SRT стиль задаёт запрос: `size`, `color`,
+  `position` (`bottom`, `top`, `center`), `font` (семейство шрифта; буквы, цифры, пробел, `-`, `_`; по умолчанию
+  DejaVu Sans), `bold`, `border` 0–20 (обводка, по умолчанию 2), `border_color` (по умолчанию чёрная), `shadow` 0–10.
+  Файл ASS (первый раздел — `[Script Info]`) рисуется своими стилями: поверх них ничего не навязывается (до
+  2026-12-07 `force_style` перекрывал шрифт, цвет и обводку файла — найдено вживую). `fonts` (до 4) — номера файлов
+  шрифтов (TTF, OTF): сервис переносит их в отдельную папку и отдаёт её libass (`fontsdir`). Папка отдельная, потому что
+  libass читает каждый файл папки шрифтов целиком, а ролики туда не попадают. Файл шрифта не может быть роликом,
+  дорожкой или самими субтитрами.
 - **Выход:** MP4, H.264 `veryfast`, `crf` 14–40 (по умолчанию 20), AAC 160 кбит/с, `+faststart`; итог до 600 с.
 - **Файлы** пишутся потоком в папку запроса, не держатся в памяти; ответ отдаётся потоком из файла, папка удаляется
   после отправки.
