@@ -109,6 +109,28 @@ final class ServerTest extends AsyncTestCase {
         self::assertSame([], $left, 'the folder of the request is removed after the answer');
     }
 
+    /**
+     * spec: services/media-video/BRIEF.md#монтаж — the folder of a request goes with its fonts: the fonts of libass lie
+     * in a folder inside it, and a tmpfs kept every such folder
+     */
+    public function testTheFolderOfAnEditGoesWithItsFonts(): void {
+        $tmp = self::tmp();
+        $fake = new FakeTranscoder();
+        $fake->fonts = true;
+        $server = new Server($fake, self::TOKEN, new NullLogger(), 1000, $tmp);
+        $response = $server->respond($this->multipart('/edit', ['recipe' => '{"clips":[{"file":0}]}', 'file0' => 'a']));
+        self::assertSame(200, $response->getStatus());
+        buffer($response->getBody());
+        unset($response);
+        \Amp\delay(0.05);
+
+        self::assertSame([], \Amp\File\listFiles($tmp));
+
+        $fake->fail = new MediaException('Invalid data found');
+        $server->respond($this->multipart('/edit', ['recipe' => '{"clips":[{"file":0}]}', 'file0' => 'a']));
+        self::assertSame([], \Amp\File\listFiles($tmp), 'and after an error too');
+    }
+
     public function testEditWithAWrongRecipeNamesTheField(): void {
         $tmp = self::tmp();
         $server = new Server(new FakeTranscoder(), self::TOKEN, new NullLogger(), 1000, $tmp);
@@ -215,6 +237,7 @@ final class FakeTranscoder implements Transcoder {
     /** @var array{string, int}|null */
     public ?array $framesCall = null;
     public ?\Throwable $fail = null;
+    public bool $fonts = false;
 
     public function frames(string $video, int $count): VideoParts {
         if ($this->fail !== null) {
@@ -238,6 +261,10 @@ final class FakeTranscoder implements Transcoder {
     }
 
     public function edit(Recipe $recipe, string $dir, int $files): EditPlan {
+        if ($this->fonts) {
+            mkdir("$dir/fonts");
+            file_put_contents("$dir/fonts/in9", 'font');
+        }
         if ($this->fail !== null) {
             throw $this->fail;
         }

@@ -222,10 +222,11 @@ final class Server {
         }
     }
 
+    /** The folder of a request with what is in it, the folder of fonts too: a tmpfs keeps whatever is left. */
     private static function remove(string $dir): void {
         $files = glob("$dir/*");
         foreach ($files === false ? [] : $files as $file) {
-            @unlink($file);
+            is_dir($file) && !is_link($file) ? self::remove($file) : @unlink($file);
         }
         @rmdir($dir);
     }
