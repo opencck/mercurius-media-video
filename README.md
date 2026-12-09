@@ -3,8 +3,8 @@
 # mercurius-media-video
 
 A small HTTP service around ffmpeg on [AMPHP](https://amphp.org): the frames and the sound of a video, audio
-conversion, and editing of several clips into one MP4 by a JSON recipe. It is a module of [Mercurius](https://github.com/opencck/mercurius) and can be used on its own. When the
-module runs, the agent turns a video into frames and speech for models that do not watch video. Without it the agent
+conversion, and editing of several clips into one MP4 by a JSON recipe. It is a service of [Mercurius](https://github.com/opencck/mercurius) and can be used on its own. When the
+service runs, the agent turns a video into frames and speech for models that do not watch video. Without it the agent
 works too, it just has no video tool.
 
 ## API

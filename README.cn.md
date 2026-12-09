@@ -4,7 +4,7 @@
 
 # mercurius-media-video
 
-一个基于 [AMPHP](https://amphp.org) 围绕 ffmpeg 构建的小型 HTTP 服务：提取视频的画面帧和声音，进行音频转换，并按 JSON 描述把多个片段剪辑成一个 MP4。它是 [Mercurius](https://github.com/opencck/mercurius) 的一个模块，也可以单独使用。模块运行时，智能体会把视频转成画面帧和语音，供不能观看视频的模型使用。没有它智能体照样能工作，
+一个基于 [AMPHP](https://amphp.org) 围绕 ffmpeg 构建的小型 HTTP 服务：提取视频的画面帧和声音，进行音频转换，并按 JSON 描述把多个片段剪辑成一个 MP4。它是 [Mercurius](https://github.com/opencck/mercurius) 的一个服务，也可以单独使用。服务运行时，智能体会把视频转成画面帧和语音，供不能观看视频的模型使用。没有它智能体照样能工作，
 只是没有视频工具。
 
 ## API
