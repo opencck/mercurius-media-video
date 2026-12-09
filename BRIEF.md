@@ -140,7 +140,7 @@
 - CI (`.github/workflows/ci.yml`): одна задача, PHP 8.2, `composer install` и `composer check`; изменения только в
   `*.md` CI не запускают.
 
-## Связь с Меркурием
+## Связь с Меркуриусом
 
 - Профиль compose — `media-video`: добавить в `COMPOSE_PROFILES`.
 - `.env`: `MEDIA_VIDEO_TOKEN` (пусто — сервиса нет), `MEDIA_VIDEO_URL` (по умолчанию `http://media-video:8091`).
